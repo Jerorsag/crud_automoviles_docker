@@ -1,0 +1,69 @@
+services:
+  # Servicio de MySQL
+  mysql:
+    image: mysql:8.0
+    container_name: crud-automoviles-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: crud_automoviles
+      MYSQL_USER: appuser
+      MYSQL_PASSWORD: apppassword
+    ports:
+      - "3307:3306"  # Puerto externo 3307 para evitar conflicto con MySQL local
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./mysql-init:/docker-entrypoint-initdb.d
+    networks:
+      - crud-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-prootpassword"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # Servicio de la aplicación Spring Boot
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: crud-automoviles-app
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/crud_automoviles?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: rootpassword
+      JAVA_OPTS: "-Xmx512m -Xms256m"
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - crud-network
+    stdin_open: true
+    tty: true
+    command: tail -f /dev/null  # Mantiene el contenedor corriendo sin ejecutar la app automáticamente
+    restart: unless-stopped
+
+  # Servicio de Adminer (Interfaz web para MySQL)
+  adminer:
+    image: adminer:latest
+    container_name: crud-automoviles-adminer
+    ports:
+      - "8080:8080"
+    networks:
+      - crud-network
+    depends_on:
+      - mysql
+    restart: unless-stopped
+
+# Volúmenes para persistencia de datos
+volumes:
+  mysql_data:
+    driver: local
+
+# Red interna para comunicación entre servicios
+networks:
+  crud-network:
+    driver: bridge
+
